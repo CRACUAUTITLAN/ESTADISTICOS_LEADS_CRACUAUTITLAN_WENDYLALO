@@ -1,7 +1,7 @@
 import streamlit as st
 
 st.set_page_config(
-    page_title="CRM BI | Grupo Andrade",
+    page_title="CRM BI LEADS | CRA MARKETING",
     page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -15,7 +15,7 @@ if "autenticado" not in st.session_state:
 
 if not st.session_state["autenticado"]:
     st.markdown(
-        "<h2 style='text-align: center; color: #3b82f6;'>🔒 Acceso al Sistema BI - Grupo Andrade</h2>",
+        "<h2 style='text-align: center; color: #3b82f6;'>🔒 Acceso al Sistema CRM BI LEADS - CRA MARKETING</h2>",
         unsafe_allow_html=True,
     )
     st.write("")
