@@ -19,26 +19,43 @@ st.title("🏠 INICIO — Resumen del Día")
 st.caption(f"Vista general al **{hoy.strftime('%d/%m/%Y')}** · Mes en curso: **{mes_actual_nombre} {hoy.year}**")
 
 # =========================================================================
-# 1. FLASHCARDS SUPERIORES (3 KPIs DEL DÍA / MES EN CURSO)
+# 1. FLASHCARDS SUPERIORES (4 KPIs DEL DÍA / MES EN CURSO)
 # =========================================================================
-leads_activos = len(df_asesores)
-
-ventas_mes = 0
-ventas_perdidas_mes = 0
-
+# 1) TOTAL ALCANCE LEADS (Mes presente: Históricos Col B + Hojas Vendedores Col H, sin duplicar)
+keys_hist_mes = set()
 if not df_hist.empty and "FECHA_MOV_FECHA_DT" in df_hist.columns:
-    # Mes en curso basado estrictamente en la Columna B (FECHA) del Histórico
-    mask_mes = (
+    mask_hist_mes = (
         (df_hist["FECHA_MOV_FECHA_DT"].dt.year == hoy.year) &
         (df_hist["FECHA_MOV_FECHA_DT"].dt.month == hoy.month)
     )
-    df_hist_mes = df_hist[mask_mes]
+    df_hist_mes = df_hist[mask_hist_mes]
+    keys_hist_mes = set(df_hist_mes["_LEAD_KEY"].dropna().tolist())
+else:
+    df_hist_mes = pd.DataFrame()
 
+keys_asesores_mes = set()
+if not df_asesores.empty and "FECHA_SOL_DT" in df_asesores.columns:
+    mask_as_mes = (
+        (df_asesores["FECHA_SOL_DT"].dt.year == hoy.year) &
+        (df_asesores["FECHA_SOL_DT"].dt.month == hoy.month)
+    )
+    keys_asesores_mes = set(df_asesores.loc[mask_as_mes, "_LEAD_KEY"].dropna().tolist())
+
+total_alcance_mes = len(keys_hist_mes | keys_asesores_mes)
+
+# 2) LEADS ACTIVOS (Todos los leads activos en hojas de vendedores, sin importar fecha de caída)
+leads_activos = len(df_asesores)
+
+# 3) VENTAS DEL MES y 4) VENTAS PERDIDAS (Históricos Col B mes presente)
+if not df_hist_mes.empty:
     df_fact = df_hist_mes[df_hist_mes["ESTATUS ACTUAL"] == "FACTURADO"]
     ventas_mes = int(df_fact["_LEAD_KEY"].nunique()) if not df_fact.empty else 0
 
     df_perd = df_hist_mes[df_hist_mes["ESTATUS ACTUAL"].isin(ESTATUS_PERDIDOS)]
     ventas_perdidas_mes = int(df_perd["_LEAD_KEY"].nunique()) if not df_perd.empty else 0
+else:
+    ventas_mes = 0
+    ventas_perdidas_mes = 0
 
 st.markdown(
     """
@@ -47,25 +64,26 @@ st.markdown(
         background: linear-gradient(145deg, #161b22, #1f2630);
         border: 1px solid #30363d;
         border-radius: 12px;
-        padding: 18px 22px;
+        padding: 18px 20px;
         text-align: left;
+        height: 100%;
     }
     .kpi-title {
-        font-size: 0.85rem;
+        font-size: 0.82rem;
         color: #9ca3af;
         text-transform: uppercase;
         letter-spacing: 0.06em;
         margin-bottom: 6px;
     }
     .kpi-value {
-        font-size: 2.3rem;
+        font-size: 2.2rem;
         font-weight: 800;
         color: #f9fafb;
         margin: 0;
         line-height: 1.1;
     }
     .kpi-sub {
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         color: #9ca3af;
         margin-top: 6px;
     }
@@ -192,8 +210,19 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-c1, c2, c3 = st.columns(3)
+c1, c2, c3, c4 = st.columns(4)
 with c1:
+    st.markdown(
+        f"""
+        <div class="kpi-card" style="border-left: 4px solid #a855f7;">
+            <div class="kpi-title">Total Alcance Leads</div>
+            <div class="kpi-value">{total_alcance_mes:,}</div>
+            <div class="kpi-sub">Leads únicos en {mes_actual_nombre} {hoy.year}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+with c2:
     st.markdown(
         f"""
         <div class="kpi-card" style="border-left: 4px solid #3b82f6;">
@@ -204,24 +233,24 @@ with c1:
         """,
         unsafe_allow_html=True,
     )
-with c2:
+with c3:
     st.markdown(
         f"""
         <div class="kpi-card" style="border-left: 4px solid #22c55e;">
             <div class="kpi-title">Ventas del Mes</div>
             <div class="kpi-value">{ventas_mes:,}</div>
-            <div class="kpi-sub">Estatus FACTURADO en {mes_actual_nombre} {hoy.year}</div>
+            <div class="kpi-sub">FACTURADO en {mes_actual_nombre} {hoy.year}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
-with c3:
+with c4:
     st.markdown(
         f"""
         <div class="kpi-card" style="border-left: 4px solid #ef4444;">
             <div class="kpi-title">Ventas Perdidas</div>
             <div class="kpi-value">{ventas_perdidas_mes:,}</div>
-            <div class="kpi-sub">Canceladas, perdidas, sin interés y error ({mes_actual_nombre} {hoy.year})</div>
+            <div class="kpi-sub">Canceladas, perdidas, sin interés y error</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -241,7 +270,6 @@ if not df_asesores.empty:
 else:
     df_act = pd.DataFrame(columns=["AGENCIA", "NOMBRE DEL ASESOR", "FECHA_LIM_DATE", "DIAS_PARA_LIMITE"])
 
-# Mapear qué días tienen puntito verde / amarillo / rojo según Col V
 mapa_puntos = {}
 if not df_act.empty:
     for _, row in df_act.dropna(subset=["FECHA_LIM_DATE"]).iterrows():
@@ -299,7 +327,7 @@ with col_cal:
     anio_ver = st.session_state["cal_anio"]
     mes_ver = st.session_state["cal_mes"]
 
-    cal_obj = calendar.Calendar(firstweekday=0)  # Lunes primero
+    cal_obj = calendar.Calendar(firstweekday=0)
     semanas = cal_obj.monthdayscalendar(anio_ver, mes_ver)
 
     html_cal = [
@@ -359,7 +387,7 @@ with col_cal:
 with col_res:
     st.markdown("**Pendientes por asesor al día de hoy**")
     with st.container(height=450, border=False):
-        for agencia in ["CRA CUAUTITLAN", "CRA TULTITLAN"]:
+        for agencia in ["CUAUTITLAN", "TULTITLAN"]:
             asesores_agencia = sorted(
                 [nombre for nombre, cfg in HOJAS_ASESORES.items() if cfg["agencia"] == agencia]
             )
@@ -368,9 +396,7 @@ with col_res:
             filas_html = []
             for asesor in asesores_agencia:
                 df_as = df_act[df_act["NOMBRE DEL ASESOR"] == asesor]
-                # Atrasados en seguimiento: Col V < hoy (equivale a W > 0)
                 atrasados = int(df_as["DIAS_PARA_LIMITE"].dropna().lt(0).sum()) if not df_as.empty else 0
-                # Leads nuevos sin atender: Col V vacía
                 nuevos_sin_atender = int(df_as["FECHA_LIM_DATE"].isna().sum()) if not df_as.empty else 0
 
                 if atrasados == 0 and nuevos_sin_atender == 0:
