@@ -1,6 +1,13 @@
 import streamlit as st
 import pandas as pd
 import gspread
+from datetime import datetime, timezone, timedelta
+
+try:
+    from zoneinfo import ZoneInfo
+    ZONA_MX = ZoneInfo("America/Mexico_City")
+except Exception:
+    ZONA_MX = timezone(timedelta(hours=-6))
 
 # =========================================================================
 # 1. CONFIGURACIÓN DE BASES (2 HISTÓRICOS + HOJAS DE ASESORES)
@@ -16,7 +23,7 @@ BASES_HISTORICOS = {
     },
 }
 
-# Hojas individuales de cada asesor (captura leads NUEVOS sin atender y estatus vivo)
+# Hojas individuales de cada asesor (comenta con # si algún vendedor ya es baja)
 HOJAS_ASESORES = {
     # --- CRA CUAUTITLAN ---
     "DIEGO CORTES":     {"agencia": "CRA CUAUTITLAN", "id": "1YdiB2hYOnN6IB_GGamQw3pyXW3HZ3Yf0h20PtoQO7dI"},
@@ -71,10 +78,10 @@ COLUMNAS_ASESOR = [
 ]
 
 COLUMNAS_HISTORICO = [
-    "NOMBRE DEL ASESOR",
-    "FECHA",
-    "HORA",
-    "ESTATUS ACTUAL",
+    "NOMBRE DEL ASESOR",   # A (0)
+    "FECHA",               # B (1)
+    "HORA",                # C (2)
+    "ESTATUS ACTUAL",      # D (3)
 ] + COLUMNAS_ASESOR
 
 MESES_MAP = {
@@ -89,20 +96,35 @@ MESES_CORTO = {
     9: "SEP", 10: "OCT", 11: "NOV", 12: "DIC",
 }
 
-ESTATUS_CERRADOS = {
+ESTATUS_PERDIDOS = {
     "ERROR DE CAPTURA",
     "YA NO TIENE INTERES",
     "YA NO TIENE INTERÉS",
     "COMPRA CANCELADA",
     "VENTA PERDIDA",
-    "FACTURADO",
-    "CIERRE DE VENTA",
 }
+
+ESTATUS_CERRADOS = ESTATUS_PERDIDOS | {"FACTURADO", "CIERRE DE VENTA"}
+
+
+def hoy_mexico():
+    """Devuelve la fecha de hoy en horario de México."""
+    return datetime.now(ZONA_MX).date()
 
 
 def _normalizar_telefono(serie: pd.Series) -> pd.Series:
     digitos = serie.astype(str).str.replace(r"\D", "", regex=True)
     return digitos.apply(lambda x: x[-10:] if len(x) >= 10 else x)
+
+
+def _construir_lead_key(df: pd.DataFrame) -> pd.Series:
+    return (
+        df["AGENCIA"].str.upper().str.strip() + "|" +
+        df["NOMBRE DEL ASESOR"].str.upper().str.strip() + "|" +
+        df["NOMBRE CLIENTE"].str.upper().str.strip() + "|" +
+        _normalizar_telefono(df["TELEFONO CLIENTE"]) + "|" +
+        df["CORREO CLIENTE"].str.lower().str.strip()
+    )
 
 
 def _preparar_campos_base(df: pd.DataFrame) -> pd.DataFrame:
@@ -117,28 +139,40 @@ def _preparar_campos_base(df: pd.DataFrame) -> pd.DataFrame:
     df["UNIDAD DE INTERES"] = df["UNIDAD DE INTERES"].str.upper().replace("", "SIN DATO")
     df["ANUNCIO"] = df["ANUNCIO"].replace("", "SIN ANUNCIO")
 
+    # Columna B (FECHA) del Histórico -> fecha real de registro del movimiento/cierre
+    df["FECHA_MOV_FECHA_DT"] = pd.to_datetime(df["FECHA"], dayfirst=True, format="mixed", errors="coerce")
     ts_mov = (df["FECHA"] + " " + df["HORA"]).str.strip()
     df["FECHA_MOV_DT"] = pd.to_datetime(ts_mov, dayfirst=True, format="mixed", errors="coerce")
 
+    # Columna L (Histórico) / Columna H (Vendedor) -> FECHA SOLICITUD (llegada original al CRM)
     df["FECHA_SOL_DT"] = pd.to_datetime(df["FECHA SOLICITUD"], dayfirst=True, format="mixed", errors="coerce")
-    df["FECHA_SOL_DT"] = df["FECHA_SOL_DT"].fillna(
-        pd.to_datetime(df["FECHA"], dayfirst=True, format="mixed", errors="coerce")
-    )
+
+    # Columna Z (Histórico) / Columna V (Vendedor) -> FECHA LÍMITE PROXIMA ACTIVIDAD
+    df["FECHA_LIM_DT"] = pd.to_datetime(df["FECHA LÍMITE PROXIMA ACTIVIDAD"], dayfirst=True, format="mixed", errors="coerce")
+
+    df["_LEAD_KEY"] = _construir_lead_key(df)
     return df
 
 
-@st.cache_data(ttl=600, show_spinner=False)
-def cargar_todo():
+def cargar_bases_paso_a_paso(on_progress=None):
     """
-    Carga en una sola pasada (y guarda en caché 10 min):
-    1) Las 2 bases de Históricos (cierres, descartes, historial completo).
-    2) Las hojas activas de cada asesor (leads NUEVOS sin atender + estatus vivo actual).
+    Descarga históricos + hojas de cada vendedor reportando avance paso a paso.
+    Se ejecuta únicamente en la pantalla de carga inicial o al presionar 'Actualizar Datos'.
     """
     client = gspread.service_account_from_dict(st.secrets["gcp_service_account"])
 
-    # --- A. CARGAR HISTÓRICOS ---
+    total_hist = len(BASES_HISTORICOS)
+    total_as = len(HOJAS_ASESORES)
+    total_pasos = total_hist + total_as + 1
+    paso = 0
+    advertencias = []
+
+    # --- 1. BASES DE HISTÓRICOS ---
     lista_hist = []
     for agencia, cfg in BASES_HISTORICOS.items():
+        paso += 1
+        if on_progress:
+            on_progress(paso / total_pasos, f"📚 Cargando base de históricos: **{agencia}** ({paso}/{total_hist})...")
         try:
             libro = client.open_by_key(cfg["id"])
             try:
@@ -155,23 +189,25 @@ def cargar_todo():
                 df_ag["_ORDEN_FILA"] = range(len(df_ag))
                 lista_hist.append(df_ag)
         except Exception as e:
-            st.warning(f"No se pudo leer histórico de {agencia}: {e}")
+            advertencias.append(f"Histórico {agencia}: {e}")
 
     df_hist = pd.concat(lista_hist, ignore_index=True) if lista_hist else pd.DataFrame()
     if not df_hist.empty:
         df_hist = _preparar_campos_base(df_hist)
         df_hist = df_hist[(df_hist["NOMBRE CLIENTE"] != "") | (df_hist["NOMBRE DEL ASESOR"] != "")].copy()
 
-    # --- B. CARGAR HOJAS VIVAS DE CADA ASESOR ---
+    # --- 2. HOJAS INDIVIDUALES DE CADA VENDEDOR ---
     lista_asesores = []
-    for asesor, cfg in HOJAS_ASESORES.items():
+    for idx_as, (asesor, cfg) in enumerate(HOJAS_ASESORES.items(), start=1):
+        paso += 1
+        if on_progress:
+            on_progress(paso / total_pasos, f"🧑‍💼 Cargando base de vendedor: **{asesor}** ({idx_as}/{total_as})...")
         try:
             hoja = client.open_by_key(cfg["id"]).sheet1
             datos = hoja.get_all_values()
             if len(datos) <= 2:
                 continue
 
-            # Detectar fila de encabezados (fila 2 en nuevo formato; respaldo por si queda algún archivo viejo)
             idx_header = 1
             for i in range(min(10, len(datos))):
                 fila_up = [str(c).strip().upper() for c in datos[i]]
@@ -198,7 +234,6 @@ def cargar_todo():
             if df_as.empty:
                 continue
 
-            # Determinar ESTATUS ACTUAL vivo del lead en la hoja del asesor
             def _estatus_vivo(r):
                 est_p = str(r["ESTATUS PROSPECTO"]).strip().upper()
                 p_fil = str(r["PRIMER FILTRO"]).strip().upper()
@@ -220,22 +255,26 @@ def cargar_todo():
             df_as["_ORDEN_FILA"] = range(len(df_as))
             lista_asesores.append(df_as)
         except Exception as e:
-            st.warning(f"No se pudo leer hoja de {asesor}: {e}")
+            advertencias.append(f"Hoja {asesor}: {e}")
 
     df_asesores = pd.concat(lista_asesores, ignore_index=True) if lista_asesores else pd.DataFrame()
     if not df_asesores.empty:
         df_asesores = _preparar_campos_base(df_asesores)
 
-    return df_hist, df_asesores
+    # --- 3. CONSOLIDACIÓN DE LEADS ÚNICOS ---
+    paso += 1
+    if on_progress:
+        on_progress(1.0, "🧠 Consolidando leads únicos y preparando el tablero...")
+
+    df_unicos = obtener_leads_unicos(df_hist, df_asesores)
+    return df_hist, df_asesores, df_unicos, advertencias
 
 
 def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd.DataFrame:
     """
     Une Históricos + Hojas vivas de asesores en LEADS ÚNICOS (sin duplicados):
-    - Incluye 100% de los leads NUEVOS que aún no atienden los asesores (SIN ATENDER).
-    - Incluye 100% de los leads cerrados/descartados que solo viven en el Histórico.
-    - Llave de unicidad: AGENCIA + NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO + CORREO.
-    - Prioridad: si el lead sigue vivo en la hoja del asesor, prevalece su estatus vivo actual.
+    - Llave: AGENCIA + NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO + CORREO.
+    - Usa estrictamente FECHA SOLICITUD (Col L Histórico / Col H Vendedor) para fecha de llegada.
     """
     partes = []
     if not df_hist.empty:
@@ -252,21 +291,13 @@ def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd
 
     df = pd.concat(partes, ignore_index=True)
 
-    df["_LEAD_KEY"] = (
-        df["AGENCIA"].str.upper().str.strip() + "|" +
-        df["NOMBRE DEL ASESOR"].str.upper().str.strip() + "|" +
-        df["NOMBRE CLIENTE"].str.upper().str.strip() + "|" +
-        _normalizar_telefono(df["TELEFONO CLIENTE"]) + "|" +
-        df["CORREO CLIENTE"].str.lower().str.strip()
-    )
-
     df = df.sort_values(
         by=["_PRIORIDAD", "FECHA_MOV_DT", "_ORDEN_FILA"],
         ascending=[True, True, True],
         na_position="first",
     )
 
-    for c in ["ANUNCIO", "PLATAFORMA", "UNIDAD DE INTERES"]:
+    for c in ["ANUNCIO", "PLATAFORMA", "UNIDAD DE INTERES", "FECHA SOLICITUD", "HORA SOLICITUD"]:
         df[c] = df[c].replace({"": pd.NA, "SIN DATO": pd.NA, "SIN ANUNCIO": pd.NA})
 
     df_unicos = df.groupby("_LEAD_KEY", sort=False, as_index=False).last()
@@ -274,7 +305,13 @@ def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd
     df_unicos["PLATAFORMA"] = df_unicos["PLATAFORMA"].fillna("SIN DATO")
     df_unicos["UNIDAD DE INTERES"] = df_unicos["UNIDAD DE INTERES"].fillna("SIN DATO")
     df_unicos["ANUNCIO"] = df_unicos["ANUNCIO"].fillna("SIN ANUNCIO")
+    df_unicos["FECHA SOLICITUD"] = df_unicos["FECHA SOLICITUD"].fillna("")
+    df_unicos["HORA SOLICITUD"] = df_unicos["HORA SOLICITUD"].fillna("")
 
+    # Fecha estricta de llegada del lead (Col L histórico / Col H vendedor)
+    df_unicos["FECHA_SOL_DT"] = pd.to_datetime(
+        df_unicos["FECHA SOLICITUD"], dayfirst=True, format="mixed", errors="coerce"
+    )
     df_unicos = df_unicos.dropna(subset=["FECHA_SOL_DT"]).copy()
 
     df_unicos["AÑO"] = df_unicos["FECHA_SOL_DT"].dt.year.astype(int).astype(str)
