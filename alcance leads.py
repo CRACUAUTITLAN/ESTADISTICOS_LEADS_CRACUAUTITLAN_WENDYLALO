@@ -2,13 +2,11 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from datos import cargar_todo, obtener_leads_unicos, ESTATUS_CERRADOS
+from datos import ESTATUS_CERRADOS
 
 st.title("📈 ALCANCE LEADS")
 
-with st.spinner("Sincronizando históricos y hojas de asesores..."):
-    df_hist, df_asesores = cargar_todo()
-    df_unicos = obtener_leads_unicos(df_hist, df_asesores)
+df_unicos = st.session_state.get("df_unicos", pd.DataFrame())
 
 if df_unicos.empty:
     st.error("No se encontraron datos válidos en las bases.")
@@ -16,7 +14,7 @@ if df_unicos.empty:
 
 
 # =========================================================================
-# HELPER: LISTA DESPLEGABLE MULTI-SELECCIÓN CON CASILLAS (SIN BOTONES ROJOS)
+# HELPER: LISTA DESPLEGABLE MULTI-SELECCIÓN CON CASILLAS
 # =========================================================================
 def filtro_desplegable_multiple(titulo: str, opciones: list, prefijo_key: str) -> list:
     for op in opciones:
@@ -54,7 +52,7 @@ def filtro_desplegable_multiple(titulo: str, opciones: list, prefijo_key: str) -
 
 
 # =========================================================================
-# 1. FILTROS SUPERIORES (Listas desplegables con palomita)
+# 1. FILTROS SUPERIORES (Basados en FECHA SOLICITUD)
 # =========================================================================
 f_col1, f_col2, f_col3 = st.columns(3)
 
@@ -130,7 +128,7 @@ with k1:
         <div class="kpi-card" style="border-left: 4px solid #3b82f6;">
             <div class="kpi-title">Total Leads Filtrados</div>
             <div class="kpi-value">{total_leads:,}</div>
-            <div class="kpi-sub">Leads únicos (atendidos + nuevos sin atender)</div>
+            <div class="kpi-sub">Leads únicos por Fecha de Solicitud</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -193,7 +191,6 @@ if not df_trend_base.empty:
     etiqueta_ref = ""
 
     if periodo_trend == "1D":
-        # Curva acumulada del último día con actividad vs el día inmediato anterior
         df_sub = df_trend_base[df_trend_base["FECHA_SOL_DT"].dt.normalize() == fecha_max].copy()
         fecha_prev = fecha_max - pd.Timedelta(days=1)
         total_prev = int((df_trend_base["FECHA_SOL_DT"].dt.normalize() == fecha_prev).sum())
@@ -240,7 +237,6 @@ if not df_trend_base.empty:
         hover_txt = "<b>%{x}</b><br>Leads del día: <b>%{y}</b><extra></extra>"
 
     else:
-        # Granularidad mensual (Mes Año) para 6M, YTD, 1Y y Todo
         df_sub = df_trend_base.copy()
         if periodo_trend == "6M":
             corte = (fecha_max - pd.DateOffset(months=5)).replace(day=1)
@@ -272,7 +268,7 @@ if not df_trend_base.empty:
         mes_prev_lbl = conteo["ETIQUETA"].iloc[-2] if len(conteo) >= 2 else mes_actual_lbl
         ref_horizontal = float(valor_comparar)
         etiqueta_ref = f"Mes anterior ({mes_prev_lbl}: {valor_comparar})"
-        subtitulo_periodo = f"{nombre_ventana} · Comparativa último mes ({mes_actual_lbl}: {valor_actual}) vs. anterior ({mes_prev_lbl}: {valor_comparar})"
+        subtitulo_periodo = f"{nombre_ventana} · Último mes ({mes_actual_lbl}: {valor_actual}) vs. anterior ({mes_prev_lbl}: {valor_comparar})"
         hover_txt = "<b>%{x}</b><br>Leads únicos del mes: <b>%{y}</b><extra></extra>"
 
     delta_abs = valor_actual - valor_comparar
@@ -371,7 +367,7 @@ else:
 st.markdown("---")
 
 # =========================================================================
-# 4. GRÁFICOS FILTRADOS (Plataforma, Anuncios, Unidad de Interés)
+# 4. GRÁFICOS FILTRADOS (Por Fecha de Solicitud — Leads Únicos)
 # =========================================================================
 if df_filtrado.empty:
     st.warning("No hay leads únicos que coincidan con los filtros superiores seleccionados.")
@@ -419,7 +415,7 @@ with row1_col1:
     st.plotly_chart(fig_plat, use_container_width=True)
 
 with row1_col2:
-    st.subheader("Evolución Mensual por Anuncio")
+    st.subheader("Alcance Mensual por Anuncio")
     conteo_anuncio = (
         df_filtrado.groupby(["PERIODO_ORDEN", "PERIODO_LABEL", "ANUNCIO"], as_index=False)
         .size()
@@ -436,7 +432,7 @@ with row1_col2:
         color_discrete_sequence=px.colors.qualitative.Safe,
     )
     fig_ad.update_layout(
-        xaxis_title="",
+        xaxis_title="Mes y Año (Fecha de Solicitud)",
         yaxis_title="Cantidad de Leads Únicos",
         legend_title="ANUNCIO",
         margin=dict(l=10, r=10, t=20, b=10),
@@ -460,7 +456,7 @@ fig_unidad = px.bar(
     color_discrete_sequence=px.colors.qualitative.Bold,
 )
 fig_unidad.update_layout(
-    xaxis_title="Mes y Año",
+    xaxis_title="Mes y Año (Fecha de Solicitud)",
     yaxis_title="Cotizaciones / Interés (Leads Únicos)",
     legend_title="UNIDAD DE INTERES",
     margin=dict(l=10, r=10, t=20, b=10),
