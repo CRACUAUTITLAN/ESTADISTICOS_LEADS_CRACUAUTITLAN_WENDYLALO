@@ -123,9 +123,13 @@ def _normalizar_telefono(serie: pd.Series) -> pd.Series:
 
 
 def _construir_lead_key(df: pd.DataFrame) -> pd.Series:
-    """Llave única de lead: NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO CLIENTE + CORREO CLIENTE."""
+    """
+    Llave única de lead:
+    - En Históricos: Columnas E, F, G (NOMBRE CLIENTE, TELEFONO CLIENTE, CORREO CLIENTE)
+    - En Vendedores: Columnas A, B, C (NOMBRE CLIENTE, TELEFONO CLIENTE, CORREO CLIENTE)
+    Si un lead aparece en Históricos y en la hoja de un vendedor, se cuenta como UNO solo.
+    """
     return (
-        df["NOMBRE DEL ASESOR"].str.upper().str.replace(r"\s+", " ", regex=True).str.strip() + "|" +
         df["NOMBRE CLIENTE"].str.upper().str.replace(r"\s+", " ", regex=True).str.strip() + "|" +
         _normalizar_telefono(df["TELEFONO CLIENTE"]) + "|" +
         df["CORREO CLIENTE"].str.lower().str.strip()
@@ -153,18 +157,18 @@ def _preparar_campos_base(df: pd.DataFrame) -> pd.DataFrame:
     ts_mov = (df["FECHA"] + " " + df["HORA"]).str.strip()
     df["FECHA_MOV_DT"] = pd.to_datetime(ts_mov, dayfirst=True, format="mixed", errors="coerce")
 
-    # Columna L (Histórico) / Columna H (Vendedor) -> FECHA SOLICITUD (llegada original al CRM)
+    # Columna L (Histórico) / Columna H (Vendedor) -> FECHA SOLICITUD (fecha de arribo)
     df["FECHA_SOL_DT"] = pd.to_datetime(df["FECHA SOLICITUD"], dayfirst=True, format="mixed", errors="coerce")
 
     # Columna Z (Histórico) / Columna V (Vendedor) -> FECHA LÍMITE PROXIMA ACTIVIDAD
     df["FECHA_LIM_DT"] = pd.to_datetime(df["FECHA LÍMITE PROXIMA ACTIVIDAD"], dayfirst=True, format="mixed", errors="coerce")
 
-    # Columnas auxiliares de Año/Mes según Columna B (FECHA)
+    # Año y Mes según Columna B (FECHA) -> para Ventas del Mes / Ventas Cerradas / Ventas Perdidas
     df["MOV_AÑO"] = df["FECHA_MOV_FECHA_DT"].dt.year.astype("Int64").astype(str).replace("<NA>", "")
     df["MOV_MES_NUM"] = df["FECHA_MOV_FECHA_DT"].dt.month
     df["MOV_MES"] = df["MOV_MES_NUM"].map(MESES_MAP).fillna("")
 
-    # Columnas auxiliares de Año/Mes según FECHA SOLICITUD (Col L / Col H)
+    # Año y Mes según FECHA SOLICITUD (Col L histórico / Col H vendedor) -> fecha de arribo
     df["SOL_AÑO"] = df["FECHA_SOL_DT"].dt.year.astype("Int64").astype(str).replace("<NA>", "")
     df["SOL_MES_NUM"] = df["FECHA_SOL_DT"].dt.month
     df["SOL_MES"] = df["SOL_MES_NUM"].map(MESES_MAP).fillna("")
@@ -280,7 +284,7 @@ def cargar_bases_paso_a_paso(on_progress=None):
     if not df_asesores.empty:
         df_asesores = _preparar_campos_base(df_asesores)
 
-    # --- 3. CONSOLIDACIÓN DE LEADS ÚNICOS ---
+    # --- 3. CONSOLIDACIÓN DE LEADS ÚNICOS (POR FECHA DE ARRIBO: COL L / COL H) ---
     paso += 1
     if on_progress:
         on_progress(1.0, "🧠 Consolidando leads únicos y preparando el tablero...")
@@ -292,8 +296,8 @@ def cargar_bases_paso_a_paso(on_progress=None):
 def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd.DataFrame:
     """
     Une Históricos + Hojas vivas de asesores en LEADS ÚNICOS (sin duplicados):
-    - Llave: NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO CLIENTE + CORREO CLIENTE.
-    - Usa estrictamente FECHA SOLICITUD (Col L Histórico / Col H Vendedor) para fecha de llegada.
+    - Llave única: NOMBRE CLIENTE + TELEFONO CLIENTE + CORREO CLIENTE (E,F,G histórico / A,B,C vendedor).
+    - Fecha de arribo estricta: FECHA SOLICITUD (Col L histórico / Col H vendedor).
     """
     partes = []
     if not df_hist.empty:
@@ -327,6 +331,7 @@ def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd
     df_unicos["FECHA SOLICITUD"] = df_unicos["FECHA SOLICITUD"].fillna("")
     df_unicos["HORA SOLICITUD"] = df_unicos["HORA SOLICITUD"].fillna("")
 
+    # Fecha estricta de llegada del lead (Col L histórico / Col H vendedor)
     df_unicos["FECHA_SOL_DT"] = pd.to_datetime(
         df_unicos["FECHA SOLICITUD"], dayfirst=True, format="mixed", errors="coerce"
     )
