@@ -2,90 +2,121 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from datos import ESTATUS_CERRADOS
+from datos import MESES_MAP
 
 st.title("📈 ALCANCE LEADS")
 
+df_hist = st.session_state.get("df_hist", pd.DataFrame())
+df_asesores = st.session_state.get("df_asesores", pd.DataFrame())
 df_unicos = st.session_state.get("df_unicos", pd.DataFrame())
 
-if df_unicos.empty:
+if df_unicos.empty and df_hist.empty:
     st.error("No se encontraron datos válidos en las bases.")
     st.stop()
 
 
 # =========================================================================
-# HELPER: LISTA DESPLEGABLE MULTI-SELECCIÓN CON CASILLAS
+# HELPER: LISTA DESPLEGABLE SOLO CON RUBROS (VACÍO = TODO POR DEFAULT)
 # =========================================================================
-def filtro_desplegable_multiple(titulo: str, opciones: list, prefijo_key: str) -> list:
+def filtro_desplegable_limpio(titulo: str, opciones: list, prefijo_key: str, etiqueta_todos: str = "Todos") -> list:
     for op in opciones:
         k = f"{prefijo_key}_{op}"
         if k not in st.session_state:
-            st.session_state[k] = True
+            st.session_state[k] = False  # Ninguno marcado = muestra todo por default
 
-    seleccionados_prev = [op for op in opciones if st.session_state.get(f"{prefijo_key}_{op}", True)]
-    if len(seleccionados_prev) == len(opciones) and len(opciones) > 0:
-        resumen = f"Todos ({len(opciones)})"
-    elif len(seleccionados_prev) == 0:
-        resumen = "Ninguno"
-    elif len(seleccionados_prev) == 1:
-        resumen = seleccionados_prev[0]
+    marcados_prev = [op for op in opciones if st.session_state.get(f"{prefijo_key}_{op}", False)]
+    if len(marcados_prev) == 0 or len(marcados_prev) == len(opciones):
+        resumen = etiqueta_todos
+    elif len(marcados_prev) == 1:
+        resumen = marcados_prev[0]
     else:
-        resumen = f"{len(seleccionados_prev)} seleccionados"
+        resumen = ", ".join(marcados_prev) if len(marcados_prev) <= 2 else f"{len(marcados_prev)} seleccionados"
 
     with st.popover(f"{titulo}: {resumen}", use_container_width=True):
-        b1, b2 = st.columns(2)
-        if b1.button("✅ Todos", key=f"{prefijo_key}_all", use_container_width=True):
-            for op in opciones:
-                st.session_state[f"{prefijo_key}_{op}"] = True
-            st.rerun()
-        if b2.button("🧹 Ninguno", key=f"{prefijo_key}_none", use_container_width=True):
-            for op in opciones:
-                st.session_state[f"{prefijo_key}_{op}"] = False
-            st.rerun()
-
-        st.markdown("---")
-        seleccionados = []
+        marcados = []
         for op in opciones:
             if st.checkbox(str(op), key=f"{prefijo_key}_{op}"):
-                seleccionados.append(op)
-    return seleccionados
+                marcados.append(op)
+
+    return marcados if len(marcados) > 0 else list(opciones)
 
 
 # =========================================================================
-# 1. FILTROS SUPERIORES (Basados en FECHA SOLICITUD)
+# 1. FILTROS SUPERIORES (Solo rubros; si no seleccionan nada -> muestra todo)
 # =========================================================================
 f_col1, f_col2, f_col3 = st.columns(3)
 
+agencias_disp = ["CUAUTITLAN", "TULTITLAN"]
 with f_col1:
-    agencias_disp = sorted(df_unicos["AGENCIA"].unique().tolist())
-    agencias_sel = filtro_desplegable_multiple("🏢 Agencia", agencias_disp, "alc_ag")
+    agencias_sel = filtro_desplegable_limpio("🏢 Agencia", agencias_disp, "alc_ag", "Todas")
 
-df_f1 = df_unicos[df_unicos["AGENCIA"].isin(agencias_sel)]
+anios_set = set()
+if not df_unicos.empty:
+    anios_set.update(df_unicos[df_unicos["AGENCIA"].isin(agencias_sel)]["AÑO"].dropna().unique().tolist())
+if not df_hist.empty:
+    anios_set.update(df_hist[df_hist["AGENCIA"].isin(agencias_sel)]["MOV_AÑO"].dropna().unique().tolist())
+anios_disp = sorted([a for a in anios_set if a and a != ""], reverse=True)
 
 with f_col2:
-    anios_disp = sorted(df_f1["AÑO"].unique().tolist(), reverse=True)
-    anios_sel = filtro_desplegable_multiple("📅 Año", anios_disp, "alc_yr")
+    anios_sel = filtro_desplegable_limpio("📅 Año", anios_disp, "alc_yr", "Todos")
 
-df_f2 = df_f1[df_f1["AÑO"].isin(anios_sel)]
+meses_nums = set()
+if not df_unicos.empty:
+    sub_u = df_unicos[df_unicos["AGENCIA"].isin(agencias_sel) & df_unicos["AÑO"].isin(anios_sel)]
+    meses_nums.update(sub_u["MES_NUM"].dropna().astype(int).unique().tolist())
+if not df_hist.empty:
+    sub_h = df_hist[df_hist["AGENCIA"].isin(agencias_sel) & df_hist["MOV_AÑO"].isin(anios_sel)]
+    meses_nums.update(sub_h["MOV_MES_NUM"].dropna().astype(int).unique().tolist())
+meses_disp = [MESES_MAP[m] for m in sorted(meses_nums) if m in MESES_MAP]
 
 with f_col3:
-    meses_orden = (
-        df_f2[["MES_NUM", "MES"]]
-        .drop_duplicates()
-        .sort_values(by="MES_NUM", ascending=True)
-    )
-    meses_disp = meses_orden["MES"].tolist()
-    meses_sel = filtro_desplegable_multiple("📆 Mes", meses_disp, "alc_mo")
-
-df_filtrado = df_f2[df_f2["MES"].isin(meses_sel)].copy()
+    meses_sel = filtro_desplegable_limpio("📆 Mes", meses_disp, "alc_mo", "Todos")
 
 # =========================================================================
-# 2. FLASHCARDS (KPIs PRINCIPALES - LEADS ÚNICOS)
+# 2. FLASHCARDS (REGLAS EXACTAS SOLICITADAS)
 # =========================================================================
-total_leads = len(df_filtrado)
-prospectos_activos = len(df_filtrado[~df_filtrado["ESTATUS ACTUAL"].isin(ESTATUS_CERRADOS)])
-ventas_cerradas = len(df_filtrado[df_filtrado["ESTATUS ACTUAL"] == "FACTURADO"])
-sin_atender = len(df_filtrado[df_filtrado["ESTATUS ACTUAL"] == "SIN ATENDER"])
+# A) TOTAL LEADS FILTRADOS:
+#    Históricos por Col B (FECHA) + Hojas de vendedores sin atender por Col H (FECHA SOLICITUD), sin duplicar
+keys_hist_filt = set()
+if not df_hist.empty:
+    df_h_filt = df_hist[
+        df_hist["AGENCIA"].isin(agencias_sel) &
+        df_hist["MOV_AÑO"].isin(anios_sel) &
+        df_hist["MOV_MES"].isin(meses_sel)
+    ]
+    keys_hist_filt = set(df_h_filt["_LEAD_KEY"].dropna().tolist())
+else:
+    df_h_filt = pd.DataFrame()
+
+keys_sin_atender_filt = set()
+if not df_asesores.empty:
+    df_as_sin = df_asesores[
+        df_asesores["AGENCIA"].isin(agencias_sel) &
+        (df_asesores["ESTATUS ACTUAL"] == "SIN ATENDER") &
+        df_asesores["SOL_AÑO"].isin(anios_sel) &
+        df_asesores["SOL_MES"].isin(meses_sel)
+    ]
+    keys_sin_atender_filt = set(df_as_sin["_LEAD_KEY"].dropna().tolist())
+
+total_leads_filtrados = len(keys_hist_filt | keys_sin_atender_filt)
+
+# B) PROSPECTOS ACTIVOS:
+#    Hojas activas de vendedores (solo aplica Agencia, ignora Año/Mes porque son activos hoy)
+if not df_asesores.empty:
+    df_as_ag = df_asesores[df_asesores["AGENCIA"].isin(agencias_sel)]
+    prospectos_activos = len(df_as_ag)
+    sin_atender_hoy = int((df_as_ag["ESTATUS ACTUAL"] == "SIN ATENDER").sum())
+else:
+    prospectos_activos = 0
+    sin_atender_hoy = 0
+
+# C) VENTAS CERRADAS:
+#    Históricos por Col B (FECHA) donde Col D = FACTURADO
+if not df_h_filt.empty:
+    df_fact_filt = df_h_filt[df_h_filt["ESTATUS ACTUAL"] == "FACTURADO"]
+    ventas_cerradas = int(df_fact_filt["_LEAD_KEY"].nunique()) if not df_fact_filt.empty else 0
+else:
+    ventas_cerradas = 0
 
 st.markdown(
     """
@@ -127,8 +158,8 @@ with k1:
         f"""
         <div class="kpi-card" style="border-left: 4px solid #3b82f6;">
             <div class="kpi-title">Total Leads Filtrados</div>
-            <div class="kpi-value">{total_leads:,}</div>
-            <div class="kpi-sub">Leads únicos por Fecha de Solicitud</div>
+            <div class="kpi-value">{total_leads_filtrados:,}</div>
+            <div class="kpi-sub">Leads únicos (Histórico Col B + Sin atender)</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -139,7 +170,7 @@ with k2:
         <div class="kpi-card" style="border-left: 4px solid #f59e0b;">
             <div class="kpi-title">Prospectos Activos</div>
             <div class="kpi-value">{prospectos_activos:,}</div>
-            <div class="kpi-sub">Incluye {sin_atender:,} nuevos aún sin primer contacto</div>
+            <div class="kpi-sub">Hojas activas hoy (incluye {sin_atender_hoy:,} sin atender)</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -150,7 +181,7 @@ with k3:
         <div class="kpi-card" style="border-left: 4px solid #22c55e;">
             <div class="kpi-title">Ventas Cerradas</div>
             <div class="kpi-value">{ventas_cerradas:,}</div>
-            <div class="kpi-sub">Estatus FACTURADO</div>
+            <div class="kpi-sub">FACTURADO en Históricos (Col B)</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -168,7 +199,7 @@ g_ctrl_izq, g_ctrl_der = st.columns([3, 1.3])
 with g_ctrl_der:
     agencia_trend = st.selectbox(
         "Agencia (gráfico tendencia)",
-        options=["TODAS"] + sorted(df_unicos["AGENCIA"].unique().tolist()),
+        options=["TODAS", "CUAUTITLAN", "TULTITLAN"],
         index=0,
         key="trend_agencia",
     )
@@ -369,6 +400,12 @@ st.markdown("---")
 # =========================================================================
 # 4. GRÁFICOS FILTRADOS (Por Fecha de Solicitud — Leads Únicos)
 # =========================================================================
+df_filtrado = df_unicos[
+    df_unicos["AGENCIA"].isin(agencias_sel) &
+    df_unicos["AÑO"].isin(anios_sel) &
+    df_unicos["MES"].isin(meses_sel)
+].copy()
+
 if df_filtrado.empty:
     st.warning("No hay leads únicos que coincidan con los filtros superiores seleccionados.")
     st.stop()
