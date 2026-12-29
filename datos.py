@@ -13,34 +13,39 @@ except Exception:
 # 1. CONFIGURACIÓN DE BASES (2 HISTÓRICOS + HOJAS DE ASESORES)
 # =========================================================================
 BASES_HISTORICOS = {
-    "CRA CUAUTITLAN": {
+    "CUAUTITLAN": {
         "id": "1eC5Uw2ZXntKGClvZYzUwLtFsY8IPBsFTSwToytWgzWo",
         "gid": 1831313400,
     },
-    "CRA TULTITLAN": {
+    "TULTITLAN": {
         "id": "13gshvqWlDsl2jwnlD5z1PV2HUf8PV7kuj8-uTWmIIAs",
         "gid": 467760824,
     },
 }
 
-# Hojas individuales de cada asesor (comenta con # si algún vendedor ya es baja)
+# Asesores eliminados al 100% (no se lee su hoja ni sus registros en históricos)
+ASESORES_EXCLUIDOS = {
+    "DIEGO CORTES",
+    "DIEGO CORTÉS",
+}
+
+# Hojas individuales de cada asesor activo
 HOJAS_ASESORES = {
-    # --- CRA CUAUTITLAN ---
-    "DIEGO CORTES":     {"agencia": "CRA CUAUTITLAN", "id": "1YdiB2hYOnN6IB_GGamQw3pyXW3HZ3Yf0h20PtoQO7dI"},
-    "GUILLERMO URIBE":  {"agencia": "CRA CUAUTITLAN", "id": "1hSURRdqGrPhmJaYnKL_D8_QAcvupqxGA5xiRDO2FZ-Q"},
-    "JAVIER HERNANDEZ": {"agencia": "CRA CUAUTITLAN", "id": "1LnvTonTQpWIajhLDEF3S4okQgvxB9n_SnV3JCJcnC80"},
-    "JOEL CASTILLO":    {"agencia": "CRA CUAUTITLAN", "id": "14b_jY7oJIrrc4S0hsDxOamdp0SYMfcRRVm3WIbC5m8o"},
-    "LAURA SANCHEZ":    {"agencia": "CRA CUAUTITLAN", "id": "1IEmNudo6MZ6ijelaYbKSOE2leO_U7b5OEzdHL-AUtSw"},
-    "MAYRA GOMEZ":      {"agencia": "CRA CUAUTITLAN", "id": "1pyJb_U7IysUlqsRZ2fXcTBv7Jcw6_df_-_6gLurg2uo"},
-    "OMAR GONZALEZ":    {"agencia": "CRA CUAUTITLAN", "id": "16tehCRepOnxfAbMAOmyyS5fPkO3zK76THHsm6oNF1N8"},
-    "PAMELA ECHANOVE":  {"agencia": "CRA CUAUTITLAN", "id": "11rM-910TasuoGpYxbZ2ki9fEeo39zcImCqGzagI8Wbs"},
-    "VICTOR LOPEZ":     {"agencia": "CRA CUAUTITLAN", "id": "15KVbsq7bgATMizIALHq5R-iZnfl02si-uBBgiGEcsvU"},
-    # --- CRA TULTITLAN ---
-    "AURORA GONZALEZ":  {"agencia": "CRA TULTITLAN",  "id": "1e4BLDYERX4E7ILgQzaFviXCDHD9P3ayfaZteXYt8vzU"},
-    "GRACIELA VELEZ":   {"agencia": "CRA TULTITLAN",  "id": "1LP78iCEn7Na9iP_4DQaKVA_nNLhy8kdDBJnSgELN25Q"},
-    "HILDA OROZCO":     {"agencia": "CRA TULTITLAN",  "id": "1ObtW2sRdgGvyotTOvl0lEM4erASM4KyWvj1uoyOKiPk"},
-    "LUIS MARTINEZ":    {"agencia": "CRA TULTITLAN",  "id": "1A3C0ir2rwNqT557ZFKWUvknuZUJ8kwlybbsbmqAnTro"},
-    "MAURICIO PEREZ":   {"agencia": "CRA TULTITLAN",  "id": "1MP1a0KwzChKD51FQ6w_wgdbNdzAAvD8yRBstyNJXhqY"},
+    # --- CUAUTITLAN ---
+    "GUILLERMO URIBE":  {"agencia": "CUAUTITLAN", "id": "1hSURRdqGrPhmJaYnKL_D8_QAcvupqxGA5xiRDO2FZ-Q"},
+    "JAVIER HERNANDEZ": {"agencia": "CUAUTITLAN", "id": "1LnvTonTQpWIajhLDEF3S4okQgvxB9n_SnV3JCJcnC80"},
+    "JOEL CASTILLO":    {"agencia": "CUAUTITLAN", "id": "14b_jY7oJIrrc4S0hsDxOamdp0SYMfcRRVm3WIbC5m8o"},
+    "LAURA SANCHEZ":    {"agencia": "CUAUTITLAN", "id": "1IEmNudo6MZ6ijelaYbKSOE2leO_U7b5OEzdHL-AUtSw"},
+    "MAYRA GOMEZ":      {"agencia": "CUAUTITLAN", "id": "1pyJb_U7IysUlqsRZ2fXcTBv7Jcw6_df_-_6gLurg2uo"},
+    "OMAR GONZALEZ":    {"agencia": "CUAUTITLAN", "id": "16tehCRepOnxfAbMAOmyyS5fPkO3zK76THHsm6oNF1N8"},
+    "PAMELA ECHANOVE":  {"agencia": "CUAUTITLAN", "id": "11rM-910TasuoGpYxbZ2ki9fEeo39zcImCqGzagI8Wbs"},
+    "VICTOR LOPEZ":     {"agencia": "CUAUTITLAN", "id": "15KVbsq7bgATMizIALHq5R-iZnfl02si-uBBgiGEcsvU"},
+    # --- TULTITLAN ---
+    "AURORA GONZALEZ":  {"agencia": "TULTITLAN",  "id": "1e4BLDYERX4E7ILgQzaFviXCDHD9P3ayfaZteXYt8vzU"},
+    "GRACIELA VELEZ":   {"agencia": "TULTITLAN",  "id": "1LP78iCEn7Na9iP_4DQaKVA_nNLhy8kdDBJnSgELN25Q"},
+    "HILDA OROZCO":     {"agencia": "TULTITLAN",  "id": "1ObtW2sRdgGvyotTOvl0lEM4erASM4KyWvj1uoyOKiPk"},
+    "LUIS MARTINEZ":    {"agencia": "TULTITLAN",  "id": "1A3C0ir2rwNqT557ZFKWUvknuZUJ8kwlybbsbmqAnTro"},
+    "MAURICIO PEREZ":   {"agencia": "TULTITLAN",  "id": "1MP1a0KwzChKD51FQ6w_wgdbNdzAAvD8yRBstyNJXhqY"},
 }
 
 ALIAS_ASESORES = {
@@ -118,10 +123,10 @@ def _normalizar_telefono(serie: pd.Series) -> pd.Series:
 
 
 def _construir_lead_key(df: pd.DataFrame) -> pd.Series:
+    """Llave única de lead: NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO CLIENTE + CORREO CLIENTE."""
     return (
-        df["AGENCIA"].str.upper().str.strip() + "|" +
-        df["NOMBRE DEL ASESOR"].str.upper().str.strip() + "|" +
-        df["NOMBRE CLIENTE"].str.upper().str.strip() + "|" +
+        df["NOMBRE DEL ASESOR"].str.upper().str.replace(r"\s+", " ", regex=True).str.strip() + "|" +
+        df["NOMBRE CLIENTE"].str.upper().str.replace(r"\s+", " ", regex=True).str.strip() + "|" +
         _normalizar_telefono(df["TELEFONO CLIENTE"]) + "|" +
         df["CORREO CLIENTE"].str.lower().str.strip()
     )
@@ -134,6 +139,10 @@ def _preparar_campos_base(df: pd.DataFrame) -> pd.DataFrame:
         df[col] = df[col].astype(str).str.strip()
 
     df["NOMBRE DEL ASESOR"] = df["NOMBRE DEL ASESOR"].str.upper().replace(ALIAS_ASESORES)
+
+    # Excluir 100% asesores dados de baja (DIEGO CORTES)
+    df = df[~df["NOMBRE DEL ASESOR"].isin(ASESORES_EXCLUIDOS)].copy()
+
     df["ESTATUS ACTUAL"] = df["ESTATUS ACTUAL"].str.upper()
     df["PLATAFORMA"] = df["PLATAFORMA"].str.upper().replace("", "SIN DATO")
     df["UNIDAD DE INTERES"] = df["UNIDAD DE INTERES"].str.upper().replace("", "SIN DATO")
@@ -149,6 +158,16 @@ def _preparar_campos_base(df: pd.DataFrame) -> pd.DataFrame:
 
     # Columna Z (Histórico) / Columna V (Vendedor) -> FECHA LÍMITE PROXIMA ACTIVIDAD
     df["FECHA_LIM_DT"] = pd.to_datetime(df["FECHA LÍMITE PROXIMA ACTIVIDAD"], dayfirst=True, format="mixed", errors="coerce")
+
+    # Columnas auxiliares de Año/Mes según Columna B (FECHA)
+    df["MOV_AÑO"] = df["FECHA_MOV_FECHA_DT"].dt.year.astype("Int64").astype(str).replace("<NA>", "")
+    df["MOV_MES_NUM"] = df["FECHA_MOV_FECHA_DT"].dt.month
+    df["MOV_MES"] = df["MOV_MES_NUM"].map(MESES_MAP).fillna("")
+
+    # Columnas auxiliares de Año/Mes según FECHA SOLICITUD (Col L / Col H)
+    df["SOL_AÑO"] = df["FECHA_SOL_DT"].dt.year.astype("Int64").astype(str).replace("<NA>", "")
+    df["SOL_MES_NUM"] = df["FECHA_SOL_DT"].dt.month
+    df["SOL_MES"] = df["SOL_MES_NUM"].map(MESES_MAP).fillna("")
 
     df["_LEAD_KEY"] = _construir_lead_key(df)
     return df
@@ -273,7 +292,7 @@ def cargar_bases_paso_a_paso(on_progress=None):
 def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd.DataFrame:
     """
     Une Históricos + Hojas vivas de asesores en LEADS ÚNICOS (sin duplicados):
-    - Llave: AGENCIA + NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO + CORREO.
+    - Llave: NOMBRE DEL ASESOR + NOMBRE CLIENTE + TELEFONO CLIENTE + CORREO CLIENTE.
     - Usa estrictamente FECHA SOLICITUD (Col L Histórico / Col H Vendedor) para fecha de llegada.
     """
     partes = []
@@ -308,7 +327,6 @@ def obtener_leads_unicos(df_hist: pd.DataFrame, df_asesores: pd.DataFrame) -> pd
     df_unicos["FECHA SOLICITUD"] = df_unicos["FECHA SOLICITUD"].fillna("")
     df_unicos["HORA SOLICITUD"] = df_unicos["HORA SOLICITUD"].fillna("")
 
-    # Fecha estricta de llegada del lead (Col L histórico / Col H vendedor)
     df_unicos["FECHA_SOL_DT"] = pd.to_datetime(
         df_unicos["FECHA SOLICITUD"], dayfirst=True, format="mixed", errors="coerce"
     )
